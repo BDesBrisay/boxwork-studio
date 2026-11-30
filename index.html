@@ -13,12 +13,21 @@
       ><a href="https://bdesbrisay.github.io/projects/">Vibe Projects</a>
     </header>
     <main>
-      <section class="intro">
-        <h1>Wire the work.</h1>
-        <p>
-          Connect typed inputs to verifiable outputs. Run one box at a time, or
-          use the workbench to try the next idea.
-        </p>
+      <section class="signal-board" aria-labelledby="mapTitle">
+        <div class="signal-head">
+          <div>
+            <span class="board-label">Workflow map</span>
+            <h1 id="mapTitle">Print run estimate</h1>
+          </div>
+          <output id="wiringStatus"></output>
+        </div>
+        <div
+          id="wireMap"
+          role="region"
+          aria-label="Workflow connections"
+          tabindex="0"
+        ></div>
+        <small>Select a block to edit its wiring.</small>
       </section>
       <section class="workspace">
         <div class="panel" id="editorPanel">
@@ -28,7 +37,8 @@
             <div class="actions">
               <button id="newFlow">New workflow</button
               ><button id="duplicate">Duplicate this workflow</button
-              ><button id="example">Open print estimate example</button>
+              ><button id="example">Open print estimate example</button
+              ><button id="triageExample">Open feedback triage example</button>
             </div>
           </details>
           <label>Workflow name<input id="title" maxlength="80" /></label
@@ -63,6 +73,12 @@
           <button id="stop" disabled>Stop</button>
           <p role="status" class="status" id="status"></p>
           <div id="results"></div>
+          <nav class="tools-nav" aria-label="Workspace tools">
+            <button data-tool="benchControls" aria-pressed="true">
+              Workbench</button
+            ><button data-tool="testPanel" aria-pressed="false">Tests</button
+            ><button data-tool="batchPanel" aria-pressed="false">Batch</button>
+          </nav>
           <section id="benchControls" aria-labelledby="benchHeading">
             <h2 id="benchHeading">Agent workbench</h2>
             <p>
@@ -86,6 +102,67 @@
               <button id="keep">Keep sequence as boxes</button
               ><button id="clearBench">Clear workbench</button>
             </div>
+          </section>
+          <section id="testPanel" hidden>
+            <h2>Test cases</h2>
+            <p>
+              Save an input and an expected result. Replay them after editing
+              the workflow.
+            </p>
+            <div id="caseList"></div>
+            <div class="actions">
+              <button id="testAll">Run saved cases</button>
+            </div>
+            <details>
+              <summary>Capture a case from this run</summary>
+              <label
+                >Case name<input
+                  id="caseName"
+                  maxlength="120"
+                  placeholder="Standard print run"
+              /></label>
+              <div class="schema">
+                <label>Output to check<select id="caseTarget"></select></label
+                ><label
+                  >Assertion<select id="caseMode">
+                    <option value="equals">Exactly matches this result</option>
+                    <option value="contains">Contains a phrase</option>
+                    <option value="produced">Produces a valid output</option>
+                    <option value="skipped">Box was skipped</option>
+                  </select></label
+                >
+              </div>
+              <label id="caseSubstring" hidden
+                >Expected phrase<input id="containsText"
+              /></label>
+              <button id="saveCase">Save case</button>
+            </details>
+          </section>
+          <section id="batchPanel" hidden>
+            <h2>Batch run</h2>
+            <p>
+              Run this workflow once per line. Use a JSON string, number or
+              record matching the starting material.
+            </p>
+            <label
+              >Input rows<textarea
+                id="rows"
+                rows="4"
+                spellcheck="false"
+                placeholder='{"job":"Flyers","copies":40,"price":1.5}'
+              ></textarea>
+            </label>
+            <label
+              >Load JSON lines<input
+                type="file"
+                id="loadRows"
+                accept=".jsonl,.ndjson,text/plain"
+            /></label>
+            <div class="actions">
+              <button id="runBatch" class="primary">Run batch</button
+              ><button id="downloadBatch" disabled>Download results</button>
+            </div>
+            <div id="batchResult"></div>
           </section>
           <details id="transfer">
             <summary>Save or move a workflow</summary>

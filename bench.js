@@ -1,3 +1,4 @@
+import { nextBoxNumber } from "./flow.js";
 import { format } from "./contracts.js";
 import { element } from "./editor.js";
 const el = (id) => document.getElementById(id);
@@ -120,9 +121,7 @@ export function workbench({
       let source = branch.source,
         type = branch.type;
       for (const turn of branch.turns) {
-        const id =
-          "box" +
-          (1 + Math.max(...next.steps.map((s) => Number(s.id.slice(3)))));
+        const id = "box" + nextBoxNumber(next);
         next.steps.push({
           id,
           kind: "ai",

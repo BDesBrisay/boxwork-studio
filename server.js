@@ -1,5 +1,6 @@
 import http from "node:http";
 import { jsonFormat } from "./contracts.js";
+import { generate } from "./ollama.js";
 import { readFile } from "node:fs/promises";
 const files = new Map([
   ["/", "index.html"],
@@ -11,6 +12,11 @@ const files = new Map([
     "editor.js",
     "bench.js",
     "examples.js",
+    "batch-panel.js",
+    "batch.js",
+    "case-panel.js",
+    "map.js",
+    "checks.js",
     "model-worker.js",
     "style.css",
   ].map((x) => ["/" + x, x]),
@@ -40,9 +46,9 @@ const server = http.createServer(async (req, res) => {
           return json(413, { error: "Prompt is too long." });
       }
       const { prompt, output = { type: "text" } } = JSON.parse(body);
-      let format;
+
       try {
-        format = jsonFormat(output);
+        jsonFormat(output);
       } catch (e) {
         return json(400, { error: e.message });
       }
@@ -50,25 +56,13 @@ const server = http.createServer(async (req, res) => {
         return json(400, { error: "Expected a text prompt." });
       const control = new AbortController();
       res.on("close", () => control.abort());
-      const result = await fetch("http://127.0.0.1:11434/api/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: process.env.OLLAMA_MODEL || "qwen2.5:3b",
-          prompt,
-          stream: false,
-          format,
-          options: { temperature: 0 },
-        }),
-        signal: AbortSignal.any([control.signal, AbortSignal.timeout(180000)]),
+      return json(200, {
+        text: await generate(prompt, control.signal, output),
       });
-      const data = await result.json();
-      if (!result.ok || typeof data.response !== "string")
-        return json(502, { error: data.error || "Ollama returned no text." });
-      return json(200, { text: data.response });
-    } catch {
+    } catch (e) {
       return json(502, {
         error:
+          e.message ||
           "Could not complete the local request. Check that Ollama is running and the selected model is installed.",
       });
     }

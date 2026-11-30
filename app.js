@@ -1,8 +1,12 @@
-import { validate, startRun, nextBox } from "./flow.js";
-import { quote } from "./examples.js";
+import { validate, startRun, nextBox, nextBoxNumber } from "./flow.js";
+import { quote, triage } from "./examples.js";
 import { format, lookup, readValue } from "./contracts.js";
 import { schemaEditor, editContract, sourceMap } from "./editor.js";
 import { workbench } from "./bench.js";
+import { batchPanel } from "./batch-panel.js";
+import { casePanel } from "./case-panel.js";
+import { drawMap } from "./map.js";
+import { checkDefinitions } from "./checks.js";
 const el = (id) => document.getElementById(id);
 const node = (tag, text) =>
   Object.assign(document.createElement(tag), { textContent: text });
@@ -40,8 +44,7 @@ function invalidate() {
   el("results").replaceChildren();
   el("status").textContent = "";
 }
-function save() {
-  invalidate();
+function persist() {
   try {
     library[active] = flow;
     localStorage.setItem(
@@ -49,13 +52,36 @@ function save() {
       JSON.stringify({ active, flows: library }),
     );
     refreshLibrary();
-    bench.render();
   } catch {
     el("status").textContent =
       "Browser storage is full. Export your workflow to keep it.";
   }
 }
+function mapView() {
+  el("mapTitle").textContent = flow.name || "Untitled workflow";
+  const status = drawMap(el("wireMap"), flow, session, (id) => {
+    const target =
+      id === "input"
+        ? el("input")
+        : el("steps").querySelector('[data-node="' + id + '"]');
+    if (!target) return;
+    if (id !== "input") target.querySelector(".contract").open = true;
+    target.scrollIntoView({ block: "center" });
+    (target.querySelector("input") ?? target).focus({ preventScroll: true });
+  });
+  el("wiringStatus").textContent = status;
+  el("wiringStatus").dataset.valid = String(status === "Wiring valid");
+}
+function save() {
+  invalidate();
+  batch.reset();
+  persist();
+  mapView();
+  cases.reset();
+  bench.render();
+}
 function openFlow(next) {
+  el("rows").value = "";
   active = crypto.randomUUID();
   flow = next;
   save();
@@ -64,6 +90,7 @@ function openFlow(next) {
   el("status").textContent = "";
 }
 el("saved").onchange = () => {
+  el("rows").value = "";
   active = el("saved").value;
   flow = library[active];
   save();
@@ -71,6 +98,7 @@ el("saved").onchange = () => {
   el("results").replaceChildren();
   el("status").textContent = "";
 };
+el("triageExample").onclick = () => openFlow(structuredClone(triage));
 el("example").onclick = () => openFlow(structuredClone(quote));
 el("newFlow").onclick = () =>
   openFlow({
@@ -117,6 +145,7 @@ function render() {
   flow.steps.forEach((box, i) => {
     const card = node("section", "");
     card.className = "step";
+    card.dataset.node = box.id;
     const ref = node("small", box.kind.toUpperCase() + " · {{" + box.id + "}}");
     ref.className = "badge";
     const name = node("input", "");
@@ -159,7 +188,14 @@ function render() {
       () => flow.steps.splice(i + 1, 0, flow.steps.splice(i, 1)[0]),
       i === flow.steps.length - 1,
     );
-    button("Remove", () => flow.steps.splice(i, 1), flow.steps.length === 1);
+    button(
+      "Remove",
+      () => {
+        flow.nextId = nextBoxNumber(flow);
+        flow.steps.splice(i, 1);
+      },
+      flow.steps.length === 1,
+    );
     const help = node(
       "small",
       "Available inputs: " +
@@ -220,6 +256,8 @@ function render() {
     el("steps").append(card);
   });
   bench.render();
+  cases.render();
+  mapView();
 }
 for (const [id, key] of [
   ["title", "name"],
@@ -235,8 +273,7 @@ function add(kind) {
     return;
   }
   const last = flow.steps.at(-1);
-  const id =
-    "box" + (1 + Math.max(...flow.steps.map((s) => Number(s.id.slice(3)))));
+  const id = "box" + nextBoxNumber(flow);
   const type = last.output?.type ?? "text",
     arithmetic = ["add", "multiply"].includes(kind);
   const numbers = [...sourceMap(flow, flow.steps.length)]
@@ -280,7 +317,12 @@ function engineHint() {
 }
 el("engine").onchange = engineHint;
 engineHint();
-async function infer(prompt, signal, output = { type: "text" }) {
+async function infer(
+  prompt,
+  signal,
+  output = { type: "text" },
+  instruction = prompt,
+) {
   if (el("engine").value === "ollama") {
     const r = await fetch("./api/generate", {
       method: "POST",
@@ -320,7 +362,13 @@ async function infer(prompt, signal, output = { type: "text" }) {
       cleanup();
       data.error ? reject(Error(data.error)) : resolve(data.text);
     };
-    worker.postMessage({ prompt });
+    worker.postMessage({
+      prompt:
+        output.type === "record" || output.type === "boolean"
+          ? instruction
+          : prompt,
+      output,
+    });
   });
 }
 const notice = (message) => (el("status").textContent = message);
@@ -329,6 +377,9 @@ async function busy(task) {
   controller = new AbortController();
   const signal = controller.signal;
   el("editorPanel").inert = true;
+  el("testPanel").inert = true;
+  el("wireMap").inert = true;
+  el("batchPanel").inert = true;
   el("run").disabled = true;
   el("stepRun").disabled = true;
   el("engine").disabled = true;
@@ -343,6 +394,9 @@ async function busy(task) {
   } finally {
     controller = null;
     el("editorPanel").inert = false;
+    el("testPanel").inert = false;
+    el("wireMap").inert = false;
+    el("batchPanel").inert = false;
     el("run").disabled = false;
     el("stepRun").disabled = false;
     el("engine").disabled = false;
@@ -350,6 +404,8 @@ async function busy(task) {
     el("transfer").inert = false;
     el("stop").disabled = true;
     bench.render();
+    cases.render();
+    mapView();
   }
 }
 function runSteps(all) {
@@ -360,10 +416,11 @@ function runSteps(all) {
       session = startRun(flow);
     }
     do {
-      const { box, value } = await nextBox(session, infer, signal);
+      const { box, value, skipped } = await nextBox(session, infer, signal);
+      mapView();
       el("results").append(
         node("h3", box.name),
-        node("pre", value === undefined ? "Skipped" : format(value)),
+        node("pre", skipped ? "Skipped" : format(value)),
       );
     } while (all && session.index < session.flow.steps.length);
     notice(
@@ -380,6 +437,24 @@ function runSteps(all) {
 }
 el("run").onclick = () => runSteps(true);
 el("stepRun").onclick = () => runSteps(false);
+for (const button of document.querySelectorAll("[data-tool]")) {
+  button.onclick = () => {
+    for (const tab of document.querySelectorAll("[data-tool]")) {
+      const selected = tab === button;
+      el(tab.dataset.tool).hidden = !selected;
+      tab.setAttribute("aria-pressed", String(selected));
+    }
+  };
+}
+const batch = batchPanel({ getFlow: () => flow, busy, infer, notice });
+const cases = casePanel({
+  getFlow: () => flow,
+  getRun: () => session,
+  saveCases: persist,
+  busy,
+  infer,
+  notice,
+});
 const bench = workbench({
   getId: () => active,
   getFlow: () => flow,
@@ -431,6 +506,7 @@ el("import").onchange = async (e) => {
     if (file.size > 1e6) throw Error("Choose a workflow smaller than 1 MB.");
     const next = JSON.parse(await file.text());
     validate(next);
+    checkDefinitions(next.cases);
     openFlow(next);
     el("status").textContent = "Workflow imported.";
   } catch (err) {

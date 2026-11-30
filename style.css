@@ -480,3 +480,176 @@ input[type="file"] {
     grid-template-columns: 1fr;
   }
 }
+
+.signal-board {
+  margin: 0 0 1.1rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  color: #edf4e3;
+  background: #15382f;
+  border-radius: 12px;
+}
+.signal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.signal-head h1 {
+  font-size: clamp(1.9rem, 4.4vw, 3.8rem);
+  line-height: 1.05;
+  margin: 0.3rem 0 0.65rem;
+  letter-spacing: -0.055em;
+}
+.board-label,
+.signal-board > small {
+  font-family: var(--mono);
+  color: #d6e6d2;
+}
+#wiringStatus {
+  color: #ffceae;
+  border: 1px solid currentColor;
+  padding: 0.2rem 0.5rem;
+  border-radius: 5px;
+  font-size: 0.9rem;
+}
+#wiringStatus[data-valid="true"] {
+  color: #c3e8a9;
+}
+#wireMap {
+  overflow: auto;
+  max-height: 22rem;
+  border: 1px solid #56735c;
+  border-radius: 8px;
+  margin: 0.6rem 0;
+  background-color: #17392f;
+  background-image: radial-gradient(#789a703f 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+.wiring-board {
+  position: relative;
+  min-width: 100%;
+}
+.wiring-board svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.wiring-board path {
+  fill: none;
+  stroke: #b8d38c;
+  stroke-width: 2;
+}
+.map-node {
+  position: absolute;
+  display: grid;
+  justify-content: start;
+  text-align: left;
+  align-content: center;
+  gap: 0.05rem;
+  width: 190px;
+  height: 60px;
+  padding: 0.45rem 0.65rem;
+  color: #e9f3e2;
+  border: 1px solid #79977a;
+  background: #234c3e;
+  min-width: 0;
+}
+.map-node:hover,
+.map-node:focus-visible {
+  background: #2d5c49;
+  color: white;
+}
+.map-node strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  width: 166px;
+}
+.map-node small {
+  font: 0.78rem var(--mono);
+  color: #cde1be;
+}
+.map-node[data-visited="true"] {
+  border-color: #d2ee8a;
+  box-shadow: inset 3px 0 #d2ee8a;
+}
+#testPanel {
+  margin: 1.5rem 0;
+  padding-top: 1.2rem;
+  border-top: 2px solid var(--line);
+}
+.test-item {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.test-item details {
+  margin: 0;
+  border: 0;
+  padding: 0.2rem 0;
+}
+.test-item h4 {
+  margin: 0.45rem 0;
+}
+.test-item pre {
+  max-height: 13rem;
+  overflow: auto;
+}
+.test-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.test-row button {
+  margin-left: auto;
+}
+.pass,
+.fail {
+  font-weight: 700;
+  color: #23623b;
+}
+.fail {
+  color: #983f25;
+}
+#testPanel > details label {
+  margin: 0.6rem 0;
+}
+
+.tools-nav {
+  display: flex;
+  gap: 0.25rem;
+  margin: 1.5rem 0 0.85rem;
+  padding: 0.25rem;
+  background: #e5ebe2;
+  border-radius: 0.55rem;
+}
+.tools-nav button {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  min-width: 0;
+  padding: 0.5rem 0.25rem;
+  color: #2a4538;
+}
+.tools-nav button[aria-pressed="true"] {
+  background: #fff;
+  box-shadow: 0 1px 5px #213c2726;
+}
+#batchPanel,
+#testPanel,
+#benchControls {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+#batchResult {
+  max-height: 24rem;
+  overflow: auto;
+}
+#batchResult details {
+  margin: 0.35rem 0;
+}
+#batchPanel label {
+  margin: 0.7rem 0;
+}

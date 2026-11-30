@@ -29,6 +29,13 @@ export const sample = {
   ],
 };
 
+export function nextBoxNumber(flow) {
+  const used = Math.max(0, ...flow.steps.map((s) => Number(s.id.slice(3))));
+  return Math.max(
+    used + 1,
+    Number.isSafeInteger(flow.nextId) ? flow.nextId : 1,
+  );
+}
 export function validate(flow, { draft = false } = {}) {
   if (
     flow?.version !== 1 ||
@@ -96,6 +103,7 @@ export function startRun(flow) {
   return {
     flow: snapshot,
     index: 0,
+    skipped: new Set(),
     values: new Map([
       [
         "input",
@@ -131,7 +139,8 @@ export async function nextBox(run, infer, signal) {
       box.when && values.get(box.when.split(".")[0]) !== undefined
         ? lookup(values, box.when)
         : undefined;
-    if (!box.when || hasValue(guard)) {
+    const skipped = Boolean(box.when && !hasValue(guard));
+    if (!skipped) {
       const bound = new Map(
         (box.ports ?? []).map((p) => [p.name, lookup(values, p.source)]),
       );
@@ -158,12 +167,13 @@ export async function nextBox(run, infer, signal) {
         if (box.kind === "ai") {
           if (box.instruction)
             prompt = box.instruction + "\n\nMaterial:\n" + prompt;
+          const instruction = prompt;
           if (output.type !== "text")
             prompt +=
               "\nReturn only " +
               schemaHint(output) +
               ". Do not use Markdown fences.";
-          prompt = await infer(prompt, signal, output);
+          prompt = await infer(prompt, signal, output, instruction);
         }
         return readValue(prompt, output, "Output");
       };
@@ -180,8 +190,9 @@ export async function nextBox(run, infer, signal) {
     }
     signal.throwIfAborted();
     values.set(box.id, value);
+    if (skipped) run.skipped.add(box.id);
     run.index++;
-    return { box, value };
+    return { box, value, skipped };
   } catch (e) {
     if (e.name === "AbortError") throw e;
     throw Error(box.name + ": " + e.message);

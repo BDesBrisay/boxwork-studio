@@ -1,16 +1,27 @@
 export const types = ["text", "number", "boolean", "list", "record"];
 const scalarTypes = types.slice(0, 3);
 const identifier = /^[A-Za-z_][A-Za-z0-9_]{0,48}$/;
-export function fields(schema) {
+export function recordFields(schema) {
   const result = new Map();
   if (schema?.type !== "record") return result;
   if (typeof schema.fields !== "string")
     throw Error("Declare record fields as name:type.");
   for (const raw of schema.fields.split(",")) {
-    const [name, type, ...rest] = raw
+    const [name, definition, ...rest] = raw
       .trim()
       .split(":")
       .map((x) => x.trim());
+    const choices = definition?.includes("|")
+      ? definition.split("|").map((v) => v.trim())
+      : undefined;
+    if (
+      choices &&
+      (choices.length > 12 ||
+        choices.some((v) => !v || v.length > 60) ||
+        new Set(choices).size !== choices.length)
+    )
+      throw Error("Use 2–12 different nonempty choices.");
+    const type = choices ? "text" : definition;
     if (
       !identifier.test(name) ||
       !scalarTypes.includes(type) ||
@@ -20,9 +31,14 @@ export function fields(schema) {
       throw Error(
         "Use unique record fields such as quantity:number, title:text.",
       );
-    result.set(name, type);
+    result.set(name, { type, choices });
   }
   return result;
+}
+export function fields(schema) {
+  return new Map(
+    [...recordFields(schema)].map(([name, field]) => [name, field.type]),
+  );
 }
 export function checkSchema(schema) {
   if (!schema || !types.includes(schema.type))
@@ -63,10 +79,15 @@ export function readValue(raw, schema, label) {
         ".",
     );
   if (schema.type === "record") {
-    const declared = fields(schema);
-    for (const [k, type] of declared)
+    const declared = recordFields(schema);
+    for (const [k, { type, choices }] of declared) {
       if (!Object.hasOwn(value, k) || !matches(value[k], type))
         throw Error(label + " needs field " + k + " of type " + type + ".");
+      if (choices && !choices.includes(value[k]))
+        throw Error(
+          label + " needs " + k + " to be one of " + choices.join(", ") + ".",
+        );
+    }
     for (const k of Object.keys(value))
       if (!declared.has(k))
         throw Error(label + " received undeclared field " + k + ".");
@@ -141,11 +162,16 @@ export function jsonFormat(schema) {
   if (schema.type === "list")
     return { type: "array", items: { type: "string" } };
   if (schema.type === "record") {
-    const keys = fields(schema);
+    const keys = recordFields(schema);
     return {
       type: "object",
       properties: Object.fromEntries(
-        [...keys].map(([k, t]) => [k, { type: t === "text" ? "string" : t }]),
+        [...keys].map(([k, { type, choices }]) => [
+          k,
+          choices
+            ? { type: "string", enum: choices }
+            : { type: type === "text" ? "string" : type },
+        ]),
       ),
       required: [...keys.keys()],
       additionalProperties: false,
