@@ -1,10 +1,19 @@
 import http from "node:http";
+import { jsonFormat } from "./contracts.js";
 import { readFile } from "node:fs/promises";
 const files = new Map([
   ["/", "index.html"],
-  ...["index.html", "app.js", "flow.js", "model-worker.js", "style.css"].map(
-    (x) => ["/" + x, x],
-  ),
+  ...[
+    "index.html",
+    "app.js",
+    "flow.js",
+    "contracts.js",
+    "editor.js",
+    "bench.js",
+    "examples.js",
+    "model-worker.js",
+    "style.css",
+  ].map((x) => ["/" + x, x]),
 ]);
 const types = { html: "text/html", js: "text/javascript", css: "text/css" };
 const server = http.createServer(async (req, res) => {
@@ -30,7 +39,13 @@ const server = http.createServer(async (req, res) => {
         if (body.length > 200000)
           return json(413, { error: "Prompt is too long." });
       }
-      const { prompt } = JSON.parse(body);
+      const { prompt, output = { type: "text" } } = JSON.parse(body);
+      let format;
+      try {
+        format = jsonFormat(output);
+      } catch (e) {
+        return json(400, { error: e.message });
+      }
       if (typeof prompt !== "string")
         return json(400, { error: "Expected a text prompt." });
       const control = new AbortController();
@@ -42,6 +57,8 @@ const server = http.createServer(async (req, res) => {
           model: process.env.OLLAMA_MODEL || "qwen2.5:3b",
           prompt,
           stream: false,
+          format,
+          options: { temperature: 0 },
         }),
         signal: AbortSignal.any([control.signal, AbortSignal.timeout(180000)]),
       });

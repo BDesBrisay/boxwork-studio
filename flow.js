@@ -1,3 +1,12 @@
+import {
+  checkSchema,
+  format,
+  lookup,
+  readValue,
+  schemaHint,
+  sources,
+  validatePorts,
+} from "./contracts.js";
 export const sample = {
   version: 1,
   name: "From rough note to announcement",
@@ -19,6 +28,7 @@ export const sample = {
     },
   ],
 };
+
 export function validate(flow, { draft = false } = {}) {
   if (
     flow?.version !== 1 ||
@@ -29,55 +39,139 @@ export function validate(flow, { draft = false } = {}) {
     flow.steps.length > 40
   )
     throw Error("A workflow needs 1–40 boxes and version 1.");
-  const known = new Set(["input"]);
+  const ids = new Set();
   for (const box of flow.steps) {
     if (
       !box ||
       !/^box[1-9]\d{0,8}$/.test(box.id) ||
-      known.has(box.id) ||
-      !["text", "ai"].includes(box.kind) ||
+      ids.has(box.id) ||
+      !["text", "ai", "multiply", "add"].includes(box.kind) ||
       typeof box.prompt !== "string" ||
       typeof box.name !== "string"
     )
       throw Error("Invalid or duplicate box.");
-    if (draft) {
-      known.add(box.id);
-      continue;
-    }
-    for (const ref of [box.each, box.when])
-      if (ref && !known.has(ref))
-        throw Error(box.name + " refers to an unavailable input: " + ref);
-    for (const [, key] of box.prompt.matchAll(/{{([^{}]+)}}/g))
-      if (!known.has(key.trim()) && !(box.each && key.trim() === "item"))
+    ids.add(box.id);
+  }
+  if (draft) return;
+  checkSchema(flow.inputSchema ?? { type: "text" });
+  for (const [index, box] of flow.steps.entries()) {
+    try {
+      const map = sources(flow, index),
+        output = box.output ?? { type: "text" };
+      checkSchema(output);
+      const allowed = box.ports !== undefined ? validatePorts(box, map) : map;
+      for (const ref of [box.each, box.when])
+        if (ref && !map.has(ref)) throw Error("unavailable input: " + ref);
+      if (
+        box.each &&
+        (!["text", "list"].includes(map.get(box.each)) ||
+          output.type !== "text")
+      )
         throw Error(
-          box.name + " refers to an unavailable input: " + key.trim(),
+          "Repeating requires a text or list source and a text output.",
         );
-    known.add(box.id);
+      if (["multiply", "add"].includes(box.kind)) {
+        if (
+          box.ports?.length !== 2 ||
+          !["a", "b"].every((name) =>
+            box.ports.some((p) => p.name === name && p.type === "number"),
+          ) ||
+          output.type !== "number"
+        )
+          throw Error(
+            "Arithmetic needs numeric a and b inputs and returns a number.",
+          );
+      }
+      for (const [, key] of box.prompt.matchAll(/{{([^{}]+)}}/g))
+        if (!allowed.has(key.trim()) && !(box.each && key.trim() === "item"))
+          throw Error("unavailable input: " + key.trim());
+    } catch (e) {
+      throw Error(box.name + ": " + e.message);
+    }
   }
 }
-export async function execute(flow, infer, onBox, signal) {
+export function startRun(flow) {
   validate(flow);
-  const values = new Map([["input", flow.input]]);
-  for (const box of flow.steps) {
-    signal.throwIfAborted();
-    const expand = (item) =>
-      box.prompt.replace(/{{([^{}]+)}}/g, (_, key) =>
-        key.trim() === "item" ? item : values.get(key.trim()),
+  const snapshot = structuredClone(flow);
+  return {
+    flow: snapshot,
+    index: 0,
+    values: new Map([
+      [
+        "input",
+        readValue(
+          snapshot.input,
+          snapshot.inputSchema ?? { type: "text" },
+          "Starting material",
+        ),
+      ],
+    ]),
+  };
+}
+function hasValue(value) {
+  return (
+    value !== undefined &&
+    (typeof value === "string"
+      ? Boolean(value.trim())
+      : Array.isArray(value)
+        ? value.length > 0
+        : true)
+  );
+}
+export async function nextBox(run, infer, signal) {
+  const box = run.flow.steps[run.index];
+  if (!box) return;
+  const values = run.values,
+    output = box.output ?? { type: "text" };
+  signal.throwIfAborted();
+  try {
+    let value = output.type === "text" ? "" : undefined;
+    const guard =
+      box.when && values.get(box.when.split(".")[0]) !== undefined
+        ? lookup(values, box.when)
+        : undefined;
+    if (!box.when || hasValue(guard)) {
+      const bound = new Map(
+        (box.ports ?? []).map((p) => [p.name, lookup(values, p.source)]),
       );
-    const process = async (item) => {
-      signal.throwIfAborted();
-      const prompt = expand(item);
-      return box.kind === "ai" ? await infer(prompt, signal) : prompt;
-    };
-    let value = "";
-    if (!box.when || values.get(box.when).trim()) {
+      const process = async (item) => {
+        signal.throwIfAborted();
+        if (box.kind === "multiply" || box.kind === "add") {
+          const a = bound.get("a"),
+            b = bound.get("b"),
+            n = box.kind === "multiply" ? a * b : a + b;
+          // Use the Makehouse operation registry's two-decimal arithmetic convention.
+          if (
+            !Number.isFinite(n) ||
+            Math.abs(n) > Number.MAX_SAFE_INTEGER / 100
+          )
+            throw Error("Calculated value is outside the supported range.");
+          return Math.round((n + Math.sign(n) * Number.EPSILON) * 100) / 100;
+        }
+        let prompt = box.prompt.replace(/{{([^{}]+)}}/g, (_, raw) => {
+          const key = raw.trim();
+          return key === "item"
+            ? item
+            : format(box.ports ? bound.get(key) : lookup(values, key));
+        });
+        if (box.kind === "ai") {
+          if (box.instruction)
+            prompt = box.instruction + "\n\nMaterial:\n" + prompt;
+          if (output.type !== "text")
+            prompt +=
+              "\nReturn only " +
+              schemaHint(output) +
+              ". Do not use Markdown fences.";
+          prompt = await infer(prompt, signal, output);
+        }
+        return readValue(prompt, output, "Output");
+      };
       if (box.each) {
-        const rows = values
-          .get(box.each)
-          .split(/\r?\n/)
-          .filter((row) => row.trim());
-        if (rows.length > 100)
-          throw Error("Use at most 100 nonempty lines per box.");
+        const source = lookup(values, box.each);
+        const rows = Array.isArray(source)
+          ? source
+          : source.split(/\r?\n/).filter((line) => line.trim());
+        if (rows.length > 100) throw Error("Use at most 100 items per box.");
         const results = [];
         for (const row of rows) results.push(await process(row));
         value = results.join("\n");
@@ -85,7 +179,18 @@ export async function execute(flow, infer, onBox, signal) {
     }
     signal.throwIfAborted();
     values.set(box.id, value);
+    run.index++;
+    return { box, value };
+  } catch (e) {
+    if (e.name === "AbortError") throw e;
+    throw Error(box.name + ": " + e.message);
+  }
+}
+export async function execute(flow, infer, onBox, signal) {
+  const run = startRun(flow);
+  while (run.index < flow.steps.length) {
+    const { box, value } = await nextBox(run, infer, signal);
     onBox(box, value);
   }
-  return values;
+  return run.values;
 }

@@ -430,3 +430,53 @@ input[type="file"] {
     top: 1rem;
   }
 }
+
+#benchControls {
+  border-block-start: 2px solid var(--line);
+  margin: 1.6rem 0;
+  padding-top: 1.4rem;
+}
+#history article {
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--line);
+}
+#history pre {
+  max-height: 16rem;
+  overflow: auto;
+}
+.port {
+  display: grid;
+  grid-template-columns: minmax(5rem, 0.8fr) minmax(5rem, 0.6fr) minmax(
+      7rem,
+      1.4fr
+    );
+  gap: 0.45rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.port button {
+  grid-column: 1/-1;
+  justify-self: start;
+  min-height: 1.8rem;
+  font-size: 0.8rem;
+}
+.schema {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.65rem 0;
+}
+.contract {
+  margin: 0.25rem 0;
+}
+#inputContract .schema {
+  grid-template-columns: 1fr 2fr;
+}
+.workspace > .panel:nth-child(2) {
+  position: static;
+}
+@media (max-width: 600px) {
+  .port,
+  #inputContract .schema {
+    grid-template-columns: 1fr;
+  }
+}

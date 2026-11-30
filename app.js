@@ -1,8 +1,12 @@
-import { sample, validate, execute } from "./flow.js";
+import { validate, startRun, nextBox } from "./flow.js";
+import { quote } from "./examples.js";
+import { format, lookup, readValue } from "./contracts.js";
+import { schemaEditor, editContract, sourceMap } from "./editor.js";
+import { workbench } from "./bench.js";
 const el = (id) => document.getElementById(id);
 const node = (tag, text) =>
   Object.assign(document.createElement(tag), { textContent: text });
-let flow = structuredClone(sample),
+let flow = structuredClone(quote),
   worker,
   controller;
 try {
@@ -30,7 +34,14 @@ function refreshLibrary() {
   }
   select.value = active;
 }
+let session = null;
+function invalidate() {
+  session = null;
+  el("results").replaceChildren();
+  el("status").textContent = "";
+}
 function save() {
+  invalidate();
   try {
     library[active] = flow;
     localStorage.setItem(
@@ -38,6 +49,7 @@ function save() {
       JSON.stringify({ active, flows: library }),
     );
     refreshLibrary();
+    bench.render();
   } catch {
     el("status").textContent =
       "Browser storage is full. Export your workflow to keep it.";
@@ -59,21 +71,48 @@ el("saved").onchange = () => {
   el("results").replaceChildren();
   el("status").textContent = "";
 };
+el("example").onclick = () => openFlow(structuredClone(quote));
 el("newFlow").onclick = () =>
   openFlow({
     version: 1,
     name: "Untitled workflow",
     input: "",
     steps: [
-      { id: "box1", name: "First prompt", kind: "ai", prompt: "{{input}}" },
+      {
+        id: "box1",
+        name: "First prompt",
+        kind: "ai",
+        ports: [{ name: "source", source: "input", type: "text" }],
+        output: { type: "text" },
+        prompt: "{{source}}",
+      },
     ],
   });
 el("duplicate").onclick = () =>
   openFlow({ ...structuredClone(flow), name: flow.name + " (copy)" });
+function changed() {
+  save();
+  render();
+}
 function render() {
   refreshLibrary();
   el("title").value = flow.name;
   el("input").value = flow.input;
+  el("inputContract").replaceChildren(
+    schemaEditor(
+      "Starting material type",
+      flow.inputSchema ?? { type: "text" },
+      (v) => {
+        flow.inputSchema = v;
+        changed();
+      },
+    ),
+  );
+  const expanded = new Set(
+    [...el("steps").querySelectorAll(".contract[open]")].map(
+      (p) => p.dataset.box,
+    ),
+  );
   el("steps").replaceChildren();
   flow.steps.forEach((box, i) => {
     const card = node("section", "");
@@ -124,7 +163,10 @@ function render() {
     const help = node(
       "small",
       "Available inputs: " +
-        ["input", ...flow.steps.slice(0, i).map((s) => s.id)]
+        (box.ports
+          ? box.ports.map((p) => p.name)
+          : [...sourceMap(flow, i).keys()]
+        )
           .map((s) => "{{" + s + "}}")
           .join(" · "),
     );
@@ -137,7 +179,7 @@ function render() {
       const label = node("label", labelText),
         select = node("select", "");
       select.add(new Option(empty, ""));
-      for (const key of ["input", ...flow.steps.slice(0, i).map((s) => s.id)])
+      for (const key of sourceMap(flow, i).keys())
         select.add(new Option(key, key));
       if (
         box[field] &&
@@ -158,9 +200,26 @@ function render() {
         "When repeating, use {{item}} for the current line. A skipped box outputs empty text.",
       ),
     );
-    card.append(ref, name, prompt, help, options, actions);
+    card.append(ref, name);
+    if (box.instruction !== undefined) {
+      const instruction = node("label", "Agent instruction"),
+        field = node("textarea", "");
+      field.value = box.instruction;
+      field.oninput = () => {
+        box.instruction = field.value;
+        save();
+      };
+      instruction.append(field);
+      card.append(instruction);
+    }
+    if (!["multiply", "add"].includes(box.kind)) card.append(prompt, help);
+    const contract = editContract(flow, i, changed);
+    contract.dataset.box = box.id;
+    contract.open = expanded.has(box.id);
+    card.append(contract, options, actions);
     el("steps").append(card);
   });
+  bench.render();
 }
 for (const [id, key] of [
   ["title", "name"],
@@ -178,17 +237,41 @@ function add(kind) {
   const last = flow.steps.at(-1);
   const id =
     "box" + (1 + Math.max(...flow.steps.map((s) => Number(s.id.slice(3)))));
+  const type = last.output?.type ?? "text",
+    arithmetic = ["add", "multiply"].includes(kind);
+  const numbers = [...sourceMap(flow, flow.steps.length)]
+    .filter(([, t]) => t === "number")
+    .map(([k]) => k);
   flow.steps.push({
     id,
-    name: kind === "ai" ? "New prompt" : "New text",
+    name: arithmetic
+      ? kind === "add"
+        ? "Add values"
+        : "Multiply values"
+      : kind === "ai"
+        ? "New prompt"
+        : "New text",
     kind,
-    prompt: "{{" + last.id + "}}",
+    ports: arithmetic
+      ? ["a", "b"].map((name, i) => ({
+          name,
+          source: numbers[i] ?? numbers[0] ?? "input",
+          type: "number",
+        }))
+      : [{ name: "source", source: last.id, type }],
+    output: { type: arithmetic ? "number" : "text" },
+    prompt: arithmetic ? "" : "{{source}}",
   });
   save();
   render();
 }
 el("add").onclick = () => add("ai");
 el("addText").onclick = () => add("text");
+el("addMath").onchange = () => {
+  const kind = el("addMath").value;
+  if (kind) add(kind);
+  el("addMath").value = "";
+};
 function engineHint() {
   el("engineHint").textContent =
     el("engine").value === "browser"
@@ -197,12 +280,12 @@ function engineHint() {
 }
 el("engine").onchange = engineHint;
 engineHint();
-async function infer(prompt, signal) {
+async function infer(prompt, signal, output = { type: "text" }) {
   if (el("engine").value === "ollama") {
     const r = await fetch("./api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt }),
+      body: JSON.stringify({ prompt, output }),
       signal,
     });
     if (!r.headers.get("content-type")?.includes("application/json"))
@@ -240,36 +323,97 @@ async function infer(prompt, signal) {
     worker.postMessage({ prompt });
   });
 }
-el("run").onclick = async () => {
-  const snapshot = structuredClone(flow);
+const notice = (message) => (el("status").textContent = message);
+async function busy(task) {
+  if (controller) return;
   controller = new AbortController();
+  const signal = controller.signal;
+  el("editorPanel").inert = true;
   el("run").disabled = true;
+  el("stepRun").disabled = true;
   el("engine").disabled = true;
+  el("benchControls").inert = true;
+  el("transfer").inert = true;
   el("stop").disabled = false;
-  el("results").replaceChildren();
-  el("status").textContent = "Running…";
+  notice("Working…");
   try {
-    await execute(
-      snapshot,
-      infer,
-      (box, value) => {
-        const h = node("h3", box.name),
-          p = node("pre", value);
-        el("results").append(h, p);
-      },
-      controller.signal,
-    );
-    el("status").textContent = "Workflow complete.";
+    await task(signal);
   } catch (e) {
-    el("status").textContent =
-      e.name === "AbortError" ? "Run stopped." : e.message;
+    notice(e.name === "AbortError" ? "Stopped." : e.message);
   } finally {
     controller = null;
+    el("editorPanel").inert = false;
     el("run").disabled = false;
-    el("stop").disabled = true;
+    el("stepRun").disabled = false;
     el("engine").disabled = false;
+    el("benchControls").inert = false;
+    el("transfer").inert = false;
+    el("stop").disabled = true;
+    bench.render();
   }
-};
+}
+function runSteps(all) {
+  return busy(async (signal) => {
+    if (all || !session || session.index === session.flow.steps.length) {
+      el("results").replaceChildren();
+      session = null;
+      session = startRun(flow);
+    }
+    do {
+      const { box, value } = await nextBox(session, infer, signal);
+      el("results").append(
+        node("h3", box.name),
+        node("pre", value === undefined ? "Skipped" : format(value)),
+      );
+    } while (all && session.index < session.flow.steps.length);
+    notice(
+      session.index === session.flow.steps.length
+        ? "Workflow complete."
+        : "Completed " +
+            session.index +
+            " of " +
+            session.flow.steps.length +
+            ". Next: " +
+            session.flow.steps[session.index].name,
+    );
+  });
+}
+el("run").onclick = () => runSteps(true);
+el("stepRun").onclick = () => runSteps(false);
+const bench = workbench({
+  getId: () => active,
+  getFlow: () => flow,
+  getSources: () =>
+    [...sourceMap(flow, session?.index ?? 0).keys()].filter(
+      (k) => !session || session.values.get(k.split(".")[0]) !== undefined,
+    ),
+  getInput: (source) => {
+    const values =
+      session?.values ??
+      new Map([
+        [
+          "input",
+          readValue(
+            flow.input,
+            flow.inputSchema ?? { type: "text" },
+            "Starting material",
+          ),
+        ],
+      ]);
+    return {
+      type: sourceMap(flow, session?.index ?? 0).get(source),
+      value: lookup(values, source),
+    };
+  },
+  append: (next) => {
+    validate(next);
+    flow = next;
+    changed();
+  },
+  infer,
+  busy,
+  notice,
+});
 el("stop").onclick = () => controller?.abort();
 el("export").onclick = () => {
   const a = document.createElement("a");

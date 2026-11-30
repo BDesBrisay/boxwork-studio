@@ -14,29 +14,38 @@
     </header>
     <main>
       <section class="intro">
-        <h1>Build a workflow.</h1>
+        <h1>Wire the work.</h1>
         <p>
-          Give each box a job. Connect its output to the next prompt, then run
-          the whole sequence.
+          Connect typed inputs to verifiable outputs. Run one box at a time, or
+          use the workbench to try the next idea.
         </p>
       </section>
       <section class="workspace">
-        <div class="panel">
+        <div class="panel" id="editorPanel">
           <details id="library">
             <summary>My workflows</summary>
             <label>Saved on this device<select id="saved"></select></label>
             <div class="actions">
               <button id="newFlow">New workflow</button
-              ><button id="duplicate">Duplicate this workflow</button>
+              ><button id="duplicate">Duplicate this workflow</button
+              ><button id="example">Open print estimate example</button>
             </div>
           </details>
           <label>Workflow name<input id="title" maxlength="80" /></label
           ><label
             >Starting material<textarea id="input" rows="4"></textarea>
           </label>
+          <div id="inputContract"></div>
           <div class="actions">
             <button id="add">Add prompt box</button
-            ><button id="addText">Add text box</button>
+            ><button id="addText">Add text box</button
+            ><label
+              >Arithmetic<select id="addMath">
+                <option value="">Add a box…</option>
+                <option value="multiply">Multiply</option>
+                <option value="add">Add numbers</option>
+              </select></label
+            >
           </div>
           <div id="steps"></div>
         </div>
@@ -50,10 +59,35 @@
           >
           <p id="engineHint"></p>
           <button class="primary" id="run">Run workflow</button>
+          <button id="stepRun">Run next box</button>
           <button id="stop" disabled>Stop</button>
           <p role="status" class="status" id="status"></p>
           <div id="results"></div>
-          <details>
+          <section id="benchControls" aria-labelledby="benchHeading">
+            <h2 id="benchHeading">Agent workbench</h2>
+            <p>
+              Try an instruction on a value. Each follow-up uses the last
+              answer. Keep the useful sequence as wired boxes.
+            </p>
+            <label>Start from<select id="benchSource"></select></label>
+            <div id="history"></div>
+            <label
+              >Your next step<textarea
+                id="ask"
+                rows="3"
+                placeholder="Turn this estimate into a short note for the client"
+              ></textarea>
+            </label>
+            <div class="actions">
+              <button id="tryStep" class="primary">Try step</button
+              ><button id="suggest">Suggest a step</button>
+            </div>
+            <div class="actions">
+              <button id="keep">Keep sequence as boxes</button
+              ><button id="clearBench">Clear workbench</button>
+            </div>
+          </section>
+          <details id="transfer">
             <summary>Save or move a workflow</summary>
             <p>
               Edits save in this browser. Export a file to reuse your boxes
