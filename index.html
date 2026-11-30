@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#181a22" />
+    <title>Boxwork</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="./">Boxwork</a
+      ><a href="https://bdesbrisay.github.io/projects/">Vibe Projects</a>
+    </header>
+    <main>
+      <section class="intro">
+        <h1>Build a workflow.</h1>
+        <p>
+          Give each box a job. Connect its output to the next prompt, then run
+          the whole sequence.
+        </p>
+      </section>
+      <section class="workspace">
+        <div class="panel">
+          <details id="library">
+            <summary>My workflows</summary>
+            <label>Saved on this device<select id="saved"></select></label>
+            <div class="actions">
+              <button id="newFlow">New workflow</button
+              ><button id="duplicate">Duplicate this workflow</button>
+            </div>
+          </details>
+          <label>Workflow name<input id="title" maxlength="80" /></label
+          ><label
+            >Starting material<textarea id="input" rows="4"></textarea>
+          </label>
+          <div class="actions">
+            <button id="add">Add prompt box</button
+            ><button id="addText">Add text box</button>
+          </div>
+          <div id="steps"></div>
+        </div>
+        <div class="panel">
+          <h2>Run desk</h2>
+          <label
+            >AI engine<select id="engine">
+              <option value="browser">On this device · browser model</option>
+              <option value="ollama">Local Ollama · desktop server</option>
+            </select></label
+          >
+          <p id="engineHint"></p>
+          <button class="primary" id="run">Run workflow</button>
+          <button id="stop" disabled>Stop</button>
+          <p role="status" class="status" id="status"></p>
+          <div id="results"></div>
+          <details>
+            <summary>Save or move a workflow</summary>
+            <p>
+              Edits save in this browser. Export a file to reuse your boxes
+              elsewhere.
+            </p>
+            <div class="actions">
+              <button id="export">Export JSON</button
+              ><label
+                >Import JSON<input
+                  id="import"
+                  type="file"
+                  accept=".json,application/json"
+              /></label>
+            </div>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a href="https://bdesbrisay.github.io/vibe-launches/feedback/boxwork/"
+        >Give feedback</a
+      >
+      ·
+      <a href="https://github.com/BDesBrisay/boxwork-studio"
+        >Source on GitHub</a
+      >
+    </footer>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
