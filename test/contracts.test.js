@@ -78,3 +78,26 @@ test("literal braces in a saved agent instruction survive replay", async () => {
   const { value } = await nextBox(run, async (prompt) => prompt, signal);
   assert.equal(value, "Include {{literal}}\n\nMaterial:\nNight market posters");
 });
+test("a false boolean skips a conditioned block while zero remains usable", async () => {
+  for (const [source, type, expected] of [
+    ["false", "boolean", ""],
+    ["0", "number", "ran"],
+  ]) {
+    const run = startRun({
+      version: 1,
+      name: "Check condition",
+      input: source,
+      inputSchema: { type },
+      steps: [
+        {
+          id: "box1",
+          kind: "text",
+          name: "Conditional",
+          prompt: "ran",
+          when: "input",
+        },
+      ],
+    });
+    assert.equal((await nextBox(run, null, signal)).value, expected);
+  }
+});

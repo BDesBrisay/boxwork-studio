@@ -8,7 +8,7 @@ Run the first box to multiply 120 copies by 2.50. Its output is the number 300. 
 
 Expand a block's contract to inspect its named inputs, sources, and output. Sources can be the starting material, a prior block, or a required field on a record. Types are text, finite number, boolean, list of text, or record with explicitly declared text, number, and boolean fields. Record fields use `job:text, copies:number`. The runner checks connections before calling a model and checks each output before passing it downstream. Only valid completed blocks advance the cursor. Edits reset the cursor. Earlier version 1 text workflows can still run and import. **Define contract** adds named inputs to an existing block.
 
-Addition and multiplication use Makehouse's two-decimal calculation convention. Templates and prompts can repeat over lines or list entries with `{{item}}`. A condition checks whether its source has a value, including zero or false. A skipped text block yields empty text. Other skipped outputs are absent.
+Addition and multiplication use Makehouse's two-decimal calculation convention. Templates and prompts can repeat over lines or list entries with `{{item}}`. A false boolean, empty text, empty list or missing value skips a conditioned block. Numeric zero is a valid value. A skipped text block yields empty text. Other skipped outputs are absent.
 
 ## Use the agent workbench
 

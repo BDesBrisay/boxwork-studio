@@ -111,6 +111,7 @@ export function startRun(flow) {
 function hasValue(value) {
   return (
     value !== undefined &&
+    value !== false &&
     (typeof value === "string"
       ? Boolean(value.trim())
       : Array.isArray(value)

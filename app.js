@@ -173,8 +173,8 @@ function render() {
     const options = node("details", "");
     options.append(node("summary", "Repetition and conditions"));
     for (const [field, labelText, empty] of [
-      ["each", "Repeat for each nonempty line in", "Run once"],
-      ["when", "Only run if this input has text", "Always run"],
+      ["each", "Repeat over lines or list items in", "Run once"],
+      ["when", "Run when this input is true or has content", "Always run"],
     ]) {
       const label = node("label", labelText),
         select = node("select", "");
@@ -197,7 +197,7 @@ function render() {
     options.append(
       node(
         "small",
-        "When repeating, use {{item}} for the current line. A skipped box outputs empty text.",
+        "Use {{item}} for the current line or list item. Skipped text outputs are empty. Other skipped outputs have no value.",
       ),
     );
     card.append(ref, name);
